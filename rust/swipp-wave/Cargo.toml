@@ -1,0 +1,8 @@
+[package]
+name = "swipp-wave"
+version = "0.2.0"
+edition = "2021"
+description = "Wave scheduler policy for the SwippOS kernel, written in Rust"
+license = "MIT"
+
+[dependencies]
