@@ -1,7 +1,4 @@
 # kernel-xnu
-
-![SwippOS wave](https://avatars.githubusercontent.com/u/370337466?s=200&v=4)
-
 The SwippOS kernel: a custom hybrid kernel that borrows the *shape* of XNU
 (a Mach-like core with a BSD-like layer on top) and then does its own thing.
 Strong parts are C, with Rust growing in next to them; other languages are
