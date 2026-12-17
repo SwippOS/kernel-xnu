@@ -18,19 +18,6 @@ code, and is not affiliated with Apple. Concepts are borrowed, code is not.
   numbers, no Darwin compatibility promise.
 - Boot handoff (`boot/boot_info.h`) shared with the SwippOS installer.
 
-## Layout
-
-- `osfmk/kern/` - tasks, threads, wave scheduler, IPC ports
-- `osfmk/vm/` - physical page allocator
-- `osfmk/mach/` - Mach-like message types
-- `bsd/kern/` - BSD-like processes and syscall dispatch
-- `swippkit/` - driver registry
-- `libkern/` - in-kernel string helpers and the early log ring
-- `boot/` - bootloader/installer handoff structures
-- `rust/swipp-wave/` - scheduler policy in Rust (`no_std`)
-- `include/swipp/` - public SwippOS kernel headers
-- `tests/` - host-side smoke tests
-
 ## Build and test (host)
 
 ```sh
