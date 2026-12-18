@@ -1,4 +1,7 @@
 # kernel-xnu
+
+![SwippOS wave](assets/icon.png)
+
 The SwippOS kernel: a custom hybrid kernel that borrows the *shape* of XNU
 (a Mach-like core with a BSD-like layer on top) and then does its own thing.
 Strong parts are C, with Rust growing in next to them; other languages are
@@ -17,6 +20,26 @@ code, and is not affiliated with Apple. Concepts are borrowed, code is not.
 - **SwippOS syscall numbering** (`bsd/kern/syscall.c`): BSD-like layer, own
   numbers, no Darwin compatibility promise.
 - Boot handoff (`boot/boot_info.h`) shared with the SwippOS installer.
+- Mach-like VM map (`osfmk/vm/vm_map.c`) with W^X region protection,
+  a monotonic clock with deadline timers (`osfmk/kern/clock.c`), and
+  counting semaphores (`osfmk/kern/semaphore.c`).
+- BSD-like VFS vnode table (`bsd/kern/vfs.c`) and signals with
+  SwippOS numbering (`bsd/kern/signal.c`).
+- SwippKit device matching (`swippkit/device.c`): exact compatible
+  strings beat family matches, the winner probes the device.
+
+## Layout
+
+- `osfmk/kern/` - tasks, threads, wave scheduler, IPC ports
+- `osfmk/vm/` - physical page allocator and VM map regions
+- `osfmk/mach/` - Mach-like message types
+- `bsd/kern/` - BSD-like processes, syscalls, VFS vnodes, signals
+- `swippkit/` - driver registry
+- `libkern/` - in-kernel string helpers and the early log ring
+- `boot/` - bootloader/installer handoff structures
+- `rust/swipp-wave/` - scheduler policy in Rust (`no_std`)
+- `include/swipp/` - public SwippOS kernel headers
+- `tests/` - host-side smoke tests
 
 ## Build and test (host)
 
