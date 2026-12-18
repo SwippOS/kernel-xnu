@@ -5,7 +5,7 @@
 #include <stdint.h>
 
 #define SWIPP_KERNEL_NAME "kernel-xnu"
-#define SWIPP_KERNEL_VERSION "0.2.0"
+#define SWIPP_KERNEL_VERSION "0.3.0"
 #define SWIPP_PAGE_SIZE 4096u
 
 typedef int kern_return_t;
