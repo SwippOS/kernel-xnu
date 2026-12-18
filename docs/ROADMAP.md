@@ -8,3 +8,5 @@
 6. SwippKit drivers: console, keyboard, block device for the installer
    (registry and device matching done, real drivers next)
 7. Clock, timers and semaphores (done, blocking waits next)
+8. Host interface for hosted runs (services, channels and shared windows
+   done, a real host backend next)
