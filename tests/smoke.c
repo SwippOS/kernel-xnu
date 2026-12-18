@@ -18,9 +18,41 @@
 #include "../bsd/kern/vfs.h"
 #include "../bsd/kern/signal.h"
 #include "../swippkit/device.h"
+#include "../host/host_if.h"
+#include "../host/channel.h"
+#include "../host/shared_window.h"
 
 static kern_return_t probe_ok(void *context) {
     (void)context;
+    return KERN_SUCCESS;
+}
+
+static uint64_t host_deadline;
+static uint32_t host_ipi_cpu;
+static char host_console[16];
+static swipp_host_fault_t host_last_fault;
+static kern_return_t host_timer(void *context, uint64_t deadline) {
+    (void)context;
+    host_deadline = deadline;
+    return KERN_SUCCESS;
+}
+static kern_return_t host_ipi(void *context, uint32_t cpu) {
+    (void)context;
+    host_ipi_cpu = cpu;
+    return KERN_SUCCESS;
+}
+static kern_return_t host_console_write(void *context, const uint8_t *bytes,
+                                        size_t length) {
+    (void)context;
+    if (length >= sizeof(host_console)) return KERN_NO_SPACE;
+    memcpy(host_console, bytes, length);
+    host_console[length] = '\0';
+    return KERN_SUCCESS;
+}
+static kern_return_t host_fault(void *context,
+                                const swipp_host_fault_t *fault) {
+    (void)context;
+    host_last_fault = *fault;
     return KERN_SUCCESS;
 }
 
@@ -168,6 +200,82 @@ int main(void) {
     assert(device.driver != NULL);
     swippkit_device_t unknown = {"other-hardware", NULL};
     assert(swippkit_match_device(&registry, &unknown) == KERN_NOT_FOUND);
+
+    /* Host interface: capabilities gate every service request. */
+    swipp_host_if_t host = {0};
+    host.capabilities = SWIPP_HOST_CAP_MEMORY | SWIPP_HOST_CAP_TIMER |
+                        SWIPP_HOST_CAP_IPI | SWIPP_HOST_CAP_FAULTS |
+                        SWIPP_HOST_CAP_CONSOLE | SWIPP_HOST_CAP_CHANNELS |
+                        SWIPP_HOST_CAP_SHARED;
+    host.cpu_count = 4;
+    host.memory.base = 0x40000000u;
+    host.memory.size = 64u * 1024u * 1024u;
+    host.arm_timer = host_timer;
+    host.send_ipi = host_ipi;
+    host.write_console = host_console_write;
+    host.on_fault = host_fault;
+    assert(swipp_host_if_validate(&host) == KERN_SUCCESS);
+    assert(swipp_host_arm_timer(&host, 12345) == KERN_SUCCESS);
+    assert(host_deadline == 12345);
+    assert(swipp_host_send_ipi(&host, 3) == KERN_SUCCESS && host_ipi_cpu == 3);
+    assert(swipp_host_send_ipi(&host, 4) == KERN_INVALID_ARGUMENT);
+    assert(swipp_host_write_console(&host, (const uint8_t *)"hi", 2) ==
+           KERN_SUCCESS);
+    assert(strcmp(host_console, "hi") == 0);
+    swipp_host_fault_t fault = {SWIPP_HOST_FAULT_PAGE, 2, 0xdead000, 0};
+    assert(swipp_host_deliver_fault(&host, &fault) == KERN_SUCCESS);
+    assert(host_last_fault.address == 0xdead000);
+    host.capabilities &= ~SWIPP_HOST_CAP_TIMER;
+    assert(swipp_host_arm_timer(&host, 1) == KERN_NOT_FOUND);
+    host.memory.base += 1; /* unaligned carve-out must be rejected */
+    host.capabilities |= SWIPP_HOST_CAP_TIMER;
+    assert(swipp_host_if_validate(&host) == KERN_INVALID_ARGUMENT);
+
+    /* Byte channel: FIFO, partial transfers and wake-up bookkeeping. */
+    swipp_channel_t channel;
+    swipp_channel_init(&channel);
+    uint8_t buffer[SWIPP_CHANNEL_CAPACITY];
+    size_t moved = 0;
+    assert(swipp_channel_read(&channel, buffer, 4, &moved) ==
+           KERN_WOULD_BLOCK);
+    assert(channel.reader_waiting == 1);
+    assert(swipp_channel_write(&channel, (const uint8_t *)"wave", 4,
+                               &moved) == KERN_SUCCESS);
+    assert(moved == 4 && channel.reader_wakeups == 1);
+    assert(swipp_channel_read(&channel, buffer, 2, &moved) == KERN_SUCCESS);
+    assert(moved == 2 && memcmp(buffer, "wa", 2) == 0);
+    memset(buffer, 'x', sizeof(buffer));
+    assert(swipp_channel_write(&channel, buffer, sizeof(buffer), &moved) ==
+           KERN_SUCCESS);
+    assert(moved == SWIPP_CHANNEL_CAPACITY - 2);
+    assert(swipp_channel_write(&channel, buffer, 1, &moved) ==
+           KERN_WOULD_BLOCK);
+    assert(channel.writer_waiting == 1);
+    assert(swipp_channel_read(&channel, buffer, 2, &moved) == KERN_SUCCESS);
+    assert(channel.writer_wakeups == 1);
+
+    /* Shared windows: page rounding, first fit, reuse after free. */
+    swipp_shared_windows_t windows;
+    swipp_shared_windows_init(&windows, 16u * SWIPP_PAGE_SIZE);
+    uint32_t first = 0, second = 0, third = 0;
+    assert(swipp_shared_window_alloc(&windows, 1, SWIPP_SHARED_READ,
+                                     &first) == KERN_SUCCESS);
+    assert(swipp_shared_window_get(&windows, first)->size == SWIPP_PAGE_SIZE);
+    assert(swipp_shared_window_alloc(&windows, 2u * SWIPP_PAGE_SIZE,
+                                     SWIPP_SHARED_READ | SWIPP_SHARED_WRITE,
+                                     &second) == KERN_SUCCESS);
+    assert(swipp_shared_window_get(&windows, second)->offset ==
+           SWIPP_PAGE_SIZE);
+    assert(swipp_shared_window_alloc(&windows, SWIPP_PAGE_SIZE, 0, &third) ==
+           KERN_INVALID_ARGUMENT);
+    assert(swipp_shared_window_free(&windows, first) == KERN_SUCCESS);
+    assert(swipp_shared_window_alloc(&windows, SWIPP_PAGE_SIZE,
+                                     SWIPP_SHARED_WRITE, &third) ==
+           KERN_SUCCESS);
+    assert(swipp_shared_window_get(&windows, third)->offset == 0);
+    assert(swipp_shared_window_alloc(&windows, 64u * SWIPP_PAGE_SIZE,
+                                     SWIPP_SHARED_READ, &first) ==
+           KERN_NO_SPACE);
 
     printf("%s %s smoke test passed\n", SWIPP_KERNEL_NAME, SWIPP_KERNEL_VERSION);
     return 0;
