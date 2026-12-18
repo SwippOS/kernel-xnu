@@ -27,6 +27,12 @@ code, and is not affiliated with Apple. Concepts are borrowed, code is not.
   SwippOS numbering (`bsd/kern/signal.c`).
 - SwippKit device matching (`swippkit/device.c`): exact compatible
   strings beat family matches, the winner probes the device.
+- **Swipp Host Interface** (`host/`): one narrow, explicit boundary to
+  whatever lends the kernel memory, timers, CPU wake-ups and fault
+  delivery, plus byte channels and shared-memory windows for bulk data.
+  The hosted-kernel shape is borrowed as a concept; the API and code are
+  original. See `docs/HOST_INTERFACE.md` for the concept and the
+  license check behind it.
 
 ## Layout
 
@@ -35,6 +41,7 @@ code, and is not affiliated with Apple. Concepts are borrowed, code is not.
 - `osfmk/mach/` - Mach-like message types
 - `bsd/kern/` - BSD-like processes, syscalls, VFS vnodes, signals
 - `swippkit/` - driver registry
+- `host/` - Swipp Host Interface: host services, byte channels, shared windows
 - `libkern/` - in-kernel string helpers and the early log ring
 - `boot/` - bootloader/installer handoff structures
 - `rust/swipp-wave/` - scheduler policy in Rust (`no_std`)
